@@ -2,6 +2,7 @@ export const WIDTH = 1920;
 export const HEIGHT = 1080;
 export const FPS = 60;
 export const DEFAULT_MOTION = 0.75;
+export const WHISPER_MODEL = 'onnx-community/whisper-large-v3-turbo_timestamped';
 export const DEFAULT_QUALITY = 'high';
 
 export const EFFECTS = [
@@ -13,7 +14,7 @@ export const EFFECTS = [
 ];
 
 export const LANGUAGES = [
-  { id: 'auto', label: 'Default · English' },
+  { id: 'auto', label: 'Detect from the voice' },
   { id: 'english', label: 'English' },
   { id: 'urdu', label: 'Urdu' },
   { id: 'hindi', label: 'Hindi' },

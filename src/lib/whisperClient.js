@@ -1,3 +1,5 @@
+import { WHISPER_MODEL } from './constants.js';
+
 let worker;
 let readyPromise;
 const listeners = new Set();
@@ -98,6 +100,24 @@ export function subscribeWhisper(listener) {
   return () => listeners.delete(listener);
 }
 
+// Switching Whisper builds leaves the old weights sitting in the browser
+// cache forever. They are never read again, so drop them.
+async function pruneOldWeights() {
+  const slug = WHISPER_MODEL.split('/').pop();
+  try {
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys()) {
+        if (/whisper/i.test(request.url) && !request.url.includes(slug)) {
+          await cache.delete(request);
+        }
+      }
+    }
+  } catch {
+    /* no cache access in this browser */
+  }
+}
+
 export function preloadWhisper() {
   if (!readyPromise) {
     ensureWorker();
@@ -122,7 +142,7 @@ export function preloadWhisper() {
         prefer = null;
       }
       if (prefer === 'ok' || prefer === 'q4' || prefer === 'q8' || prefer === 'skip' || prefer === 'fp16' || prefer === 'fp32' || prefer === 'wasm') prefer = null;
-      worker.postMessage({ type: 'load', prefer });
+      pruneOldWeights().then(() => worker.postMessage({ type: 'load', prefer }));
     });
   }
   return readyPromise;

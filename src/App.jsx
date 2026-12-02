@@ -165,12 +165,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (model.status !== 'ready') return;
+    // The weights keep downloading in the background. Editing without captions
+    // must never wait on them.
     markStudioReady();
     const elapsed = Date.now() - studioShownAt.current;
-    const timer = setTimeout(() => setStudioOpen(true), Math.max(600, 1200 - elapsed));
+    const timer = setTimeout(() => setStudioOpen(true), Math.max(500, 900 - elapsed));
     return () => clearTimeout(timer);
-  }, [model.status]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -577,8 +578,9 @@ export default function App() {
       if (`${audioRef.current.id}|${languageRef.current}` !== token) return null;
       const next = buildCues(result.chunks);
       setCues(next);
+      const heard = spoken ? '' : (result.language ? ` Heard it as ${result.language.toUpperCase()}.` : '');
       setNotice(next.length
-        ? `${next.length} captions ready. Fix any line before you generate.`
+        ? `${next.length} captions ready, timed word by word.${heard} Fix any line before you generate.`
         : 'Whisper did not return any words. Check the language, or export without captions.');
       return next;
     });
@@ -769,6 +771,11 @@ export default function App() {
             progress: model.listenProgress,
             label: model.listenLabel,
           }}
+          modelNote={model.status === 'downloading'
+            ? `Whisper is still saving, ${Math.round(model.progress || 0)}%. Transcribe starts the moment it lands.`
+            : model.status === 'error'
+              ? 'Whisper could not load. Reload the page to try again.'
+              : ''}
           onLanguage={(value) => commit(() => setLanguage(value))}
           onQuality={(value) => commit(() => setQuality(value))}
           onOffset={(value) => commit(() => setCaptionOffset(value))}
@@ -806,6 +813,11 @@ export default function App() {
                 end: Number(cue.end.toFixed(2)),
                 duration: Number((cue.end - cue.start).toFixed(2)),
                 text: cue.text,
+                words: (cue.words || []).map((word) => ({
+                  text: word.text,
+                  start: Number(word.start.toFixed(2)),
+                  end: Number(word.end.toFixed(2)),
+                })),
               })),
             };
             const text = JSON.stringify(payload, null, 2);

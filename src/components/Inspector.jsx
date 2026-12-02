@@ -36,6 +36,7 @@ export default function Inspector({
   busy,
   canFit,
   listening,
+  modelNote,
   onLanguage,
   onQuality,
   onOffset,
@@ -140,12 +141,13 @@ export default function Inspector({
             <select value={language} onChange={(event) => onLanguage(event.target.value)}>
               {LANGUAGES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
-            <small>Default listens as English. Pick the spoken language, then press Transcribe.</small>
+            <small>Detect reads the language off the voice. Pick it yourself for the surest result.</small>
           </label>
           <div className="row-actions">
             <button type="button" onClick={onTranscribe} disabled={busy}>{cues.length ? 'Transcribe again' : 'Transcribe'}</button>
             <button type="button" onClick={onFit} disabled={!canFit || busy}>Match voice length</button>
           </div>
+          {modelNote && <p className="quiet">{modelNote}</p>}
           {listening && (
             <div className="listen">
               <p>{listening.label || 'Listening to the voice…'}</p>

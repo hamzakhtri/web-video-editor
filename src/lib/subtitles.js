@@ -175,12 +175,30 @@ export function cuesFromTranscriptJson(raw) {
       edited: true,
       words: [],
     };
-    cue.words = retimedWords(cue, text);
+    cue.words = wordsFromJson(item?.words, cue) || retimedWords(cue, text);
     cues.push(cue);
   });
   if (!cues.length) throw new Error('No captions found in that JSON.');
   cues.sort((a, b) => a.start - b.start);
   return cues;
+}
+
+// Keeps hand-checked per-word times when a fixed JSON is pasted back in.
+function wordsFromJson(raw, cue) {
+  if (!Array.isArray(raw) || !raw.length) return null;
+  const words = [];
+  let cursor = cue.start;
+  for (const item of raw) {
+    const text = String(item?.text || '').replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    let start = spokenTime(item?.start);
+    let end = spokenTime(item?.end);
+    if (!Number.isFinite(start)) start = cursor;
+    if (!Number.isFinite(end) || end <= start) end = start + 0.24;
+    cursor = end;
+    words.push({ text, start, end });
+  }
+  return words.length ? words : null;
 }
 
 export function retimedWords(cue, text) {
