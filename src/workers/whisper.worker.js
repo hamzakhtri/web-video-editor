@@ -46,22 +46,52 @@ function report(update) {
   });
 }
 
-async function loadModel() {
-  if (transcriber) return transcriber.device;
+async function gpuReady() {
+  try {
+    if (!navigator.gpu) return false;
+    return !!(await navigator.gpu.requestAdapter());
+  } catch {
+    return false;
+  }
+}
+
+async function startPipeline(device, dtype, label) {
   downloads.clear();
   self.postMessage({
     type: 'progress',
     progress: 0,
-    file: 'Whisper Large Turbo q8',
+    file: label,
     status: 'initiate',
   });
-  // q8 is the accurate, smaller Large Turbo. It runs on the CPU path:
-  // this int8 model is not a real GPU job, and a GPU would sit idle.
-  const model = await pipeline('automatic-speech-recognition', MODEL, {
-    device: 'wasm',
-    dtype: 'q8',
+  return pipeline('automatic-speech-recognition', MODEL, {
+    device,
+    dtype,
     progress_callback: report,
   });
+}
+
+async function loadModel() {
+  if (transcriber) return transcriber.device;
+  // q8 is int8. This Quadro has no GPU kernel for those ops, so it sits at 0%
+  // and one CPU thread does the whole model. q4 is the same Large Turbo with
+  // MatMulNBits, which WebGPU runs as fp32 math. Pascal is built for that.
+  if (await gpuReady()) {
+    try {
+      const model = await startPipeline('webgpu', 'q4', 'Whisper Large Turbo on GPU');
+      transcriber = { model, device: 'GPU', gpu: 'q4' };
+      self.postMessage({
+        type: 'progress',
+        progress: 100,
+        file: 'Starting Whisper Large Turbo on GPU',
+        phase: 'start',
+        status: 'ready',
+      });
+      return transcriber.device;
+    } catch {
+      downloads.clear();
+    }
+  }
+  const model = await startPipeline('wasm', 'q8', 'Whisper Large Turbo q8');
   transcriber = { model, device: 'q8', gpu: 'q8' };
   self.postMessage({
     type: 'progress',

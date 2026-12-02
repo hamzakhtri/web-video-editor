@@ -54,10 +54,10 @@ function savedStyle(style) {
 }
 
 function modelLabel(model) {
-  if (model.status === 'ready') return `Large Turbo · ${model.device || 'q8'}`;
+  if (model.status === 'ready') return `Large Turbo · ${model.device || 'GPU'}`;
   if (model.status === 'downloading') return `Whisper ${Math.round(model.progress || 0)}%`;
   if (model.status === 'error') return 'Whisper unavailable';
-  return 'Large Turbo · q8';
+  return 'Large Turbo';
 }
 
 export default function App() {
