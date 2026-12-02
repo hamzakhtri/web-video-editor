@@ -1,7 +1,6 @@
 import { env, pipeline } from '@huggingface/transformers';
 
-const MODEL = 'onnx-community/whisper-small';
-const FALLBACK_MODEL = 'Xenova/whisper-small';
+const MODEL = 'onnx-community/whisper-large-v3-turbo';
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -47,85 +46,31 @@ function report(update) {
   });
 }
 
-async function inspectGpu() {
-  if (!navigator.gpu) return null;
-  try {
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    if (!adapter) return null;
-    const info = adapter.info || {};
-    return {
-      f16: adapter.features?.has?.('shader-f16') === true,
-      vendor: String(info.vendor || '').toLowerCase(),
-      architecture: String(info.architecture || '').toLowerCase(),
-      description: String(info.description || info.device || ''),
-    };
-  } catch {
-    return null;
-  }
-}
-
-function gpuDtype(gpu, prefer) {
-  if (!gpu) return null;
-  const text = `${gpu.description} ${gpu.architecture}`;
-  const oldIntel = gpu.vendor.includes('intel') && gpu.architecture.startsWith('gen');
-  const pascal = /pascal|quadro p\d|gtx 10\d{2}|gtx 9\d{2}/i.test(text);
-  const integrated = /radeon\(tm\)|vega|renoir|cezanne|lucienne|barcelo/i.test(text)
-    && !/rx|pro|quadro|geforce|rtx|gtx/i.test(text);
-  if (oldIntel) return null;
-  if (prefer === 'fp32' || pascal) return 'fp32';
-  if (gpu.f16 && prefer !== 'fp32') return 'fp16';
-  if (integrated) return null;
-  return 'fp32';
-}
-
-async function loadModel(prefer) {
+async function loadModel() {
   if (transcriber) return transcriber.device;
-  const gpu = await inspectGpu();
-  const dtype = gpuDtype(gpu, prefer);
-  const attempts = [];
-  if (dtype === 'fp16') {
-    attempts.push({ model: MODEL, device: 'webgpu', dtype: 'fp16', label: 'GPU fp16' });
-    attempts.push({ model: MODEL, device: 'webgpu', dtype: 'fp32', label: 'GPU fp32' });
-  } else if (dtype === 'fp32') {
-    attempts.push({ model: MODEL, device: 'webgpu', dtype: 'fp32', label: 'GPU fp32' });
-  }
-  attempts.push({ model: MODEL, device: 'wasm', dtype: 'q8', label: 'CPU' });
-  attempts.push({ model: FALLBACK_MODEL, device: 'wasm', dtype: 'q8', label: 'CPU' });
-
-  let lastError = null;
-  for (const attempt of attempts) {
-    downloads.clear();
-    try {
-      self.postMessage({
-        type: 'progress',
-        progress: 0,
-        file: attempt.device === 'webgpu' ? `Whisper Small on ${attempt.label}` : 'Whisper Small',
-        status: 'initiate',
-      });
-      const model = await pipeline('automatic-speech-recognition', attempt.model, {
-        device: attempt.device,
-        dtype: attempt.dtype,
-        progress_callback: report,
-      });
-      transcriber = {
-        model,
-        device: attempt.label,
-        gpu: attempt.device === 'webgpu' ? attempt.dtype : 'wasm',
-      };
-      self.postMessage({
-        type: 'progress',
-        progress: 100,
-        file: 'Starting Whisper',
-        phase: 'start',
-        status: 'ready',
-      });
-      return attempt.label;
-    } catch (error) {
-      lastError = error;
-      transcriber = null;
-    }
-  }
-  throw lastError || new Error('Whisper could not start on this computer.');
+  downloads.clear();
+  self.postMessage({
+    type: 'progress',
+    progress: 0,
+    file: 'Whisper Large Turbo q8',
+    status: 'initiate',
+  });
+  // q8 is the accurate, smaller Large Turbo. It runs on the CPU path:
+  // this int8 model is not a real GPU job, and a GPU would sit idle.
+  const model = await pipeline('automatic-speech-recognition', MODEL, {
+    device: 'wasm',
+    dtype: 'q8',
+    progress_callback: report,
+  });
+  transcriber = { model, device: 'q8', gpu: 'q8' };
+  self.postMessage({
+    type: 'progress',
+    progress: 100,
+    file: 'Starting Whisper Large Turbo',
+    phase: 'start',
+    status: 'ready',
+  });
+  return transcriber.device;
 }
 
 function wordsFromChunks(chunks, shift) {
@@ -158,7 +103,7 @@ self.onmessage = async (event) => {
   const message = event.data;
   try {
     if (message.type === 'load') {
-      const device = await loadModel(message.prefer || null);
+      const device = await loadModel();
       self.postMessage({ type: 'ready', device, gpu: transcriber.gpu });
       return;
     }

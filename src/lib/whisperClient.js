@@ -6,7 +6,7 @@ const state = {
   progress: 0,
   device: '',
   error: '',
-  detail: 'Whisper Small',
+  detail: 'Whisper Large Turbo q8',
   phase: 'download',
   listenProgress: null,
   listenLabel: '',
@@ -31,7 +31,7 @@ function ensureWorker() {
     if (message.type === 'progress') {
       state.status = 'downloading';
       state.progress = message.progress || 0;
-      state.detail = message.file || 'Whisper Small';
+      state.detail = message.file || 'Whisper Large Turbo q8';
       state.phase = message.phase || (state.progress >= 99 ? 'start' : 'download');
       state.error = '';
       emit();
@@ -47,7 +47,7 @@ function ensureWorker() {
       state.status = 'ready';
       state.progress = 100;
       state.device = message.device || 'CPU';
-      state.detail = 'Whisper Small';
+      state.detail = 'Whisper Large Turbo q8';
       state.error = '';
       if (message.gpu) {
         try {
@@ -102,7 +102,7 @@ export function preloadWhisper() {
   if (!readyPromise) {
     ensureWorker();
     state.status = 'downloading';
-    state.detail = 'Whisper Small';
+    state.detail = 'Whisper Large Turbo q8';
     emit();
     readyPromise = new Promise((resolve, reject) => {
       const stop = subscribeWhisper((next) => {
@@ -121,7 +121,7 @@ export function preloadWhisper() {
       } catch {
         prefer = null;
       }
-      if (prefer === 'ok' || prefer === 'q8' || prefer === 'skip') prefer = null;
+      if (prefer === 'ok' || prefer === 'q8' || prefer === 'skip' || prefer === 'fp16' || prefer === 'fp32' || prefer === 'wasm') prefer = null;
       worker.postMessage({ type: 'load', prefer });
     });
   }

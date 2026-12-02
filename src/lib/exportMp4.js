@@ -73,7 +73,7 @@ async function encodePass({
     width: WIDTH,
     height: HEIGHT,
     frameRate: FPS,
-    quality: new Quality({ bitrate: videoBitrate, bitrateMode: 'constant' }),
+    quality: new Quality({ bitrate: videoBitrate, bitrateMode: bitrateMode === 'constant' ? 'constant' : 'variable' }),
     hardwareAcceleration: 'prefer-hardware',
     latencyMode: 'quality',
     contentHint: 'detail',

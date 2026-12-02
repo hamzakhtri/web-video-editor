@@ -23,9 +23,9 @@ export default function StudioLoader({ model, onEnter }) {
   const compiling = model.phase === 'start' || percent >= 99;
   const waiting = percent < 2 && !compiling;
   const starting = !failed && (compiling || waiting);
-  let detail = 'Downloading Whisper once, then it stays in this browser.';
-  if (returning && waiting) detail = 'Whisper is already saved here. Opening it.';
-  if (compiling && !failed) detail = 'Download is done. Starting Whisper in this browser.';
+  let detail = 'Captions stay off until you press Transcribe.';
+  if (returning && waiting) detail = 'Your pictures and voice stay in this browser.';
+  if (compiling && !failed) detail = 'Download is done. Starting Whisper Large Turbo.';
   if (failed) detail = model.error || 'Whisper could not start. You can still edit, without captions.';
 
   return (

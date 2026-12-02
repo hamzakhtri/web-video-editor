@@ -21,7 +21,7 @@ import {
   visualDuration,
 } from './lib/timeline.js';
 import { clearProject, loadMedia, readMeta, saveMedia, writeMeta } from './lib/projectStore.js';
-import { preloadWhisper, subscribeWhisper, transcribeAudio } from './lib/whisperClient.js';
+import { subscribeWhisper, transcribeAudio } from './lib/whisperClient.js';
 
 const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
 
@@ -54,10 +54,10 @@ function savedStyle(style) {
 }
 
 function modelLabel(model) {
-  if (model.status === 'ready') return `Whisper Small · ${model.device || 'ready'}`;
+  if (model.status === 'ready') return `Large Turbo · ${model.device || 'q8'}`;
   if (model.status === 'downloading') return `Whisper ${Math.round(model.progress || 0)}%`;
   if (model.status === 'error') return 'Whisper unavailable';
-  return 'Whisper';
+  return 'Large Turbo · q8';
 }
 
 export default function App() {
@@ -106,7 +106,6 @@ export default function App() {
   const listenRef = useRef(null);
   const chainRef = useRef(Promise.resolve());
   const genRef = useRef(0);
-  const startListenRef = useRef(() => Promise.resolve(null));
   const undoRef = useRef(() => {});
   const rememberRef = useRef(() => {});
   const freshArm = useRef(0);
@@ -161,17 +160,15 @@ export default function App() {
 
   useEffect(() => {
     ensureFonts().then(() => setFontsReady(true));
-    preloadWhisper().catch(() => {});
     return subscribeWhisper(setModel);
   }, []);
 
   useEffect(() => {
-    if (model.status !== 'ready') return undefined;
     markStudioReady();
     const elapsed = Date.now() - studioShownAt.current;
-    const timer = setTimeout(() => setStudioOpen(true), Math.max(800, 1400 - elapsed));
+    const timer = setTimeout(() => setStudioOpen(true), Math.max(500, 900 - elapsed));
     return () => clearTimeout(timer);
-  }, [model.status]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -258,14 +255,6 @@ export default function App() {
       };
     });
   }, [model.listenProgress, model.listenLabel]);
-
-  useEffect(() => {
-    if (!mediaReady || !audio || audio.demo) return;
-    const token = `${audio.id}|${language}`;
-    if (heardRef.current === token) return;
-    heardRef.current = token;
-    startListenRef.current();
-  }, [mediaReady, audio, language]);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -599,8 +588,6 @@ export default function App() {
     });
     return task;
   };
-  startListenRef.current = startListen;
-
   const transcribeNow = () => {
     if (!audioRef.current) {
       setNotice('Add a voiceover first.');
@@ -619,29 +606,7 @@ export default function App() {
     setPlaying(false);
     setJob({ phase: 'prepare', progress: 0, label: 'Preparing the timeline…', error: '' });
     try {
-      let burned = cuesRef.current;
-      if (!skipCaptions && burned.length === 0) {
-        setJob({
-          phase: 'transcribe',
-          progress: 0,
-          label: 'Listening to the voice…',
-          error: '',
-        });
-        try {
-          burned = await (listenRef.current || startListen());
-          if (!burned?.length) burned = cuesRef.current;
-        } catch (error) {
-          setJob({
-            phase: 'caption-error',
-            progress: 0,
-            label: '',
-            error: error.message || 'Whisper could not transcribe this voiceover.',
-          });
-          runningRef.current = false;
-          setWorking(false);
-          return;
-        }
-      }
+      let burned = skipCaptions ? [] : cuesRef.current;
       if (abortRef.current) {
         setJob(null);
         runningRef.current = false;

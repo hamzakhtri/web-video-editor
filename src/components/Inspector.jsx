@@ -140,10 +140,10 @@ export default function Inspector({
             <select value={language} onChange={(event) => onLanguage(event.target.value)}>
               {LANGUAGES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
-            <small>Pick the language being spoken. The default listens in English.</small>
+            <small>Pick the language, then press Transcribe. Nothing is heard until you do.</small>
           </label>
           <div className="row-actions">
-            <button type="button" onClick={onTranscribe} disabled={busy}>Transcribe again</button>
+            <button type="button" onClick={onTranscribe} disabled={busy}>{cues.length ? 'Transcribe again' : 'Transcribe'}</button>
             <button type="button" onClick={onFit} disabled={!canFit || busy}>Match voice length</button>
           </div>
           {listening && (
@@ -199,7 +199,7 @@ export default function Inspector({
             )}
           </div>
           <div className="cues">
-            {cues.length === 0 && !listening && <p className="quiet">Captions appear here as soon as the voice is added.</p>}
+            {cues.length === 0 && !listening && <p className="quiet">No captions yet. Press Transcribe when you want them.</p>}
             {cues.map((cue) => (
               <div key={cue.id} className="cue">
                 <button type="button" className="cue-time" onClick={() => onSeek(cue.start)}>
