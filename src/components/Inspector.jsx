@@ -140,7 +140,7 @@ export default function Inspector({
             <select value={language} onChange={(event) => onLanguage(event.target.value)}>
               {LANGUAGES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select>
-            <small>Pick the language, then press Transcribe. Nothing is heard until you do.</small>
+            <small>Default listens as English. Pick the spoken language, then press Transcribe.</small>
           </label>
           <div className="row-actions">
             <button type="button" onClick={onTranscribe} disabled={busy}>{cues.length ? 'Transcribe again' : 'Transcribe'}</button>

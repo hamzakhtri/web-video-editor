@@ -107,7 +107,7 @@ function layoutLines(ctx, cue, maxWidth) {
     }
   }
   if (line.length) lines.push({ words: line, width });
-  return lines.slice(0, 2);
+  return lines;
 }
 
 function hexToRgba(hex, alpha) {

@@ -210,8 +210,8 @@ function normalizePeak(samples) {
     const value = Math.abs(samples[index]);
     if (value > peak) peak = value;
   }
-  if (peak < 0.015 || peak > 0.92) return samples;
-  const gain = Math.min(0.92 / peak, 8);
+  if (peak < 0.002 || peak > 0.7) return samples;
+  const gain = Math.min(0.9 / peak, 12);
   const out = new Float32Array(samples.length);
   for (let index = 0; index < samples.length; index += 1) {
     out[index] = Math.max(-1, Math.min(1, samples[index] * gain));

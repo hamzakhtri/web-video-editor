@@ -121,7 +121,7 @@ export function preloadWhisper() {
       } catch {
         prefer = null;
       }
-      if (prefer === 'ok' || prefer === 'q8' || prefer === 'skip' || prefer === 'fp16' || prefer === 'fp32' || prefer === 'wasm') prefer = null;
+      if (prefer === 'ok' || prefer === 'q4' || prefer === 'q8' || prefer === 'skip' || prefer === 'fp16' || prefer === 'fp32' || prefer === 'wasm') prefer = null;
       worker.postMessage({ type: 'load', prefer });
     });
   }

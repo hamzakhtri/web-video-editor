@@ -34,16 +34,23 @@ export function isRtlText(text) {
   return /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(text || '');
 }
 
+function spokenTime(value) {
+  if (value === null || value === undefined || value === '') return NaN;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : NaN;
+}
+
 export function buildCues(chunks) {
   const words = [];
   for (const chunk of chunks || []) {
     const text = String(chunk?.text || '').replace(/\s+/g, ' ').trim();
     if (!text) continue;
     const stamp = chunk.timestamp || [];
-    let start = Number(stamp[0]);
-    let end = Number(stamp[1]);
-    if (!Number.isFinite(start)) continue;
-    if (!Number.isFinite(end) || end <= start) end = start + 0.28;
+    let start = spokenTime(stamp[0]);
+    let end = spokenTime(stamp[1]);
+    const previous = words[words.length - 1];
+    if (!Number.isFinite(start)) start = previous ? previous.end : 0;
+    if (!Number.isFinite(end) || end <= start) end = start + Math.max(0.24, text.length * 0.05);
     words.push({ text, start, end });
   }
   words.sort((a, b) => a.start - b.start);
@@ -85,10 +92,17 @@ export function buildCues(chunks) {
   flush();
 
   for (let index = 0; index < cues.length; index += 1) {
+    const cue = cues[index];
     const next = cues[index + 1];
-    const padded = cues[index].end + 0.12;
-    cues[index].end = next ? Math.min(padded, next.start) : padded;
-    if (cues[index].end < cues[index].start) cues[index].end = cues[index].start + 0.2;
+    const spokenEnd = Math.max(cue.end, cue.start + 0.2);
+    if (!next) {
+      cue.end = spokenEnd + 0.8;
+      continue;
+    }
+    const gap = next.start - spokenEnd;
+    if (gap > 0 && gap <= 1.6) cue.end = next.start;
+    else if (gap > 1.6) cue.end = spokenEnd + 0.8;
+    else cue.end = spokenEnd;
   }
 
   return cues;

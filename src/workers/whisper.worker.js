@@ -46,10 +46,11 @@ function report(update) {
   });
 }
 
-async function gpuReady() {
+async function gpuFp16() {
   try {
     if (!navigator.gpu) return false;
-    return !!(await navigator.gpu.requestAdapter());
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    return !!adapter && adapter.features.has('shader-f16');
   } catch {
     return false;
   }
@@ -72,13 +73,12 @@ async function startPipeline(device, dtype, label) {
 
 async function loadModel() {
   if (transcriber) return transcriber.device;
-  // q8 is int8. This Quadro has no GPU kernel for those ops, so it sits at 0%
-  // and one CPU thread does the whole model. q4 is the same Large Turbo with
-  // MatMulNBits, which WebGPU runs as fp32 math. Pascal is built for that.
-  if (await gpuReady()) {
+  // q4 dropped words. fp16 is the same Large Turbo at full quality, and it fits
+  // the GPU buffer. Pascal has no real fp16, so that card falls through to q8.
+  if (await gpuFp16()) {
     try {
-      const model = await startPipeline('webgpu', 'q4', 'Whisper Large Turbo on GPU');
-      transcriber = { model, device: 'GPU', gpu: 'q4' };
+      const model = await startPipeline('webgpu', 'fp16', 'Whisper Large Turbo on GPU');
+      transcriber = { model, device: 'GPU', gpu: 'fp16' };
       self.postMessage({
         type: 'progress',
         progress: 100,
@@ -105,25 +105,28 @@ async function loadModel() {
 
 function wordsFromChunks(chunks, shift) {
   const words = [];
+  let cursor = 0;
   for (const chunk of chunks || []) {
     const text = String(chunk?.text || '').replace(/\s+/g, ' ').trim();
     const stamp = chunk?.timestamp || [];
-    let start = Number(stamp[0]);
-    let end = Number(stamp[1]);
-    if (!text || !Number.isFinite(start)) continue;
-    if (!Number.isFinite(end) || end <= start) end = start + Math.max(0.2, text.length * 0.04);
+    let start = stamp[0] === null || stamp[0] === undefined || stamp[0] === '' ? NaN : Number(stamp[0]);
+    let end = stamp[1] === null || stamp[1] === undefined || stamp[1] === '' ? NaN : Number(stamp[1]);
+    if (!text) continue;
+    if (!Number.isFinite(start)) start = cursor;
+    if (!Number.isFinite(end) || end <= start) end = start + Math.max(0.24, text.length * 0.05);
+    cursor = Math.max(cursor, end);
     const parts = text.split(' ').filter(Boolean);
     const weights = parts.map((part) => Math.max(1, part.length));
     const total = weights.reduce((sum, weight) => sum + weight, 0);
     const span = end - start;
-    let cursor = start;
+    let wordAt = start;
     parts.forEach((part, index) => {
       const duration = span * (weights[index] / total);
       words.push({
         text: part,
-        timestamp: [cursor + shift, cursor + duration + shift],
+        timestamp: [wordAt + shift, wordAt + duration + shift],
       });
-      cursor += duration;
+      wordAt += duration;
     });
   }
   return words;
@@ -146,6 +149,7 @@ self.onmessage = async (event) => {
         stride_length_s: 5,
         task: 'transcribe',
         temperature: 0,
+        condition_on_prev_tokens: false,
       };
       if (message.language) options.language = message.language;
       let progress = 0.05;
