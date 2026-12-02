@@ -21,7 +21,7 @@ import {
   visualDuration,
 } from './lib/timeline.js';
 import { clearProject, loadMedia, readMeta, saveMedia, writeMeta } from './lib/projectStore.js';
-import { subscribeWhisper, transcribeAudio } from './lib/whisperClient.js';
+import { preloadWhisper, subscribeWhisper, transcribeAudio } from './lib/whisperClient.js';
 
 const IMAGE_EXT = /\.(jpe?g|png|webp)$/i;
 
@@ -160,15 +160,17 @@ export default function App() {
 
   useEffect(() => {
     ensureFonts().then(() => setFontsReady(true));
+    preloadWhisper().catch(() => {});
     return subscribeWhisper(setModel);
   }, []);
 
   useEffect(() => {
+    if (model.status !== 'ready') return;
     markStudioReady();
     const elapsed = Date.now() - studioShownAt.current;
-    const timer = setTimeout(() => setStudioOpen(true), Math.max(500, 900 - elapsed));
+    const timer = setTimeout(() => setStudioOpen(true), Math.max(600, 1200 - elapsed));
     return () => clearTimeout(timer);
-  }, []);
+  }, [model.status]);
 
   useEffect(() => {
     let cancelled = false;
