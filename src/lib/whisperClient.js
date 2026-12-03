@@ -10,9 +10,13 @@ const state = {
   error: '',
   detail: 'Whisper Large Turbo',
   phase: 'download',
+  loaded: 0,
+  total: 0,
   listenProgress: null,
   listenLabel: '',
 };
+
+const DEVICE_KEY = 'lumina-whisper-device';
 
 let pending = null;
 
@@ -35,6 +39,8 @@ function ensureWorker() {
       state.progress = message.progress || 0;
       state.detail = message.file || 'Whisper Large Turbo';
       state.phase = message.phase || (state.progress >= 99 ? 'start' : 'download');
+      state.loaded = message.loaded || 0;
+      state.total = message.total || 0;
       state.error = '';
       emit();
       return;
@@ -53,7 +59,7 @@ function ensureWorker() {
       state.error = '';
       if (message.gpu) {
         try {
-          localStorage.setItem('lumina-whisper-gpu', message.gpu);
+          localStorage.setItem(DEVICE_KEY, message.gpu);
         } catch {
           /* private mode */
         }
@@ -135,13 +141,15 @@ export function preloadWhisper() {
           reject(new Error(next.error || 'Whisper failed to load.'));
         }
       });
+      // Only a plan that already loaded on this machine is trusted, so the
+      // second visit never probes or downloads anything it cannot use.
       let prefer = null;
       try {
-        prefer = localStorage.getItem('lumina-whisper-gpu');
+        prefer = localStorage.getItem(DEVICE_KEY);
       } catch {
         prefer = null;
       }
-      if (prefer === 'ok' || prefer === 'q4' || prefer === 'q8' || prefer === 'skip' || prefer === 'fp16' || prefer === 'fp32' || prefer === 'wasm') prefer = null;
+      if (prefer !== 'fp16' && prefer !== 'q4' && prefer !== 'q8') prefer = null;
       pruneOldWeights().then(() => worker.postMessage({ type: 'load', prefer }));
     });
   }

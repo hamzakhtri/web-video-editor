@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ExportDialog from './components/ExportDialog.jsx';
 import Inspector from './components/Inspector.jsx';
-import StudioLoader, { markStudioReady } from './components/StudioLoader.jsx';
+import StudioLoader, { formatMb, markStudioReady } from './components/StudioLoader.jsx';
 import MediaBin from './components/MediaBin.jsx';
 import PreviewPane from './components/PreviewPane.jsx';
 import TimelineBar from './components/TimelineBar.jsx';
@@ -772,7 +772,7 @@ export default function App() {
             label: model.listenLabel,
           }}
           modelNote={model.status === 'downloading'
-            ? `Whisper is still saving, ${Math.round(model.progress || 0)}%. Transcribe starts the moment it lands.`
+            ? `Whisper is still saving${model.total > 0 ? `, ${formatMb(model.loaded)} of ${formatMb(model.total)}` : ''}${model.detail ? ` · ${model.detail}` : ''}. Transcribe starts the moment it lands.`
             : model.status === 'error'
               ? 'Whisper could not load. Reload the page to try again.'
               : ''}

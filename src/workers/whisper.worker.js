@@ -10,6 +10,7 @@ const MODEL = WHISPER_MODEL;
 const ALIGNMENT_HEADS = [[2, 4], [2, 11], [3, 3], [3, 6], [3, 11], [3, 14]];
 
 const SAMPLE_RATE = 16000;
+const ADAPTER_TIMEOUT = 5000;
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
@@ -39,9 +40,11 @@ function report(update) {
   const files = [...downloads.values()];
   const measured = files.filter((item) => item.total > 0);
   let progress = 0;
+  let loaded = 0;
+  let total = 0;
   if (measured.length) {
-    const loaded = measured.reduce((sum, item) => sum + item.loaded, 0);
-    const total = measured.reduce((sum, item) => sum + item.total, 0);
+    loaded = measured.reduce((sum, item) => sum + item.loaded, 0);
+    total = measured.reduce((sum, item) => sum + item.total, 0);
     progress = total ? (loaded / total) * 100 : 0;
   } else if (files.length) {
     progress = files.reduce((sum, item) => sum + item.progress, 0) / files.length;
@@ -50,64 +53,105 @@ function report(update) {
     type: 'progress',
     progress: Math.max(0, Math.min(100, progress)),
     file,
+    loaded,
+    total,
     phase: progress >= 99 ? 'start' : 'download',
     status: update?.status || 'progress',
   });
 }
 
-async function canRunFp16() {
-  // Word times come out of fp16 attention tensors. Without Float16Array the
-  // runtime hands back raw bits, and the timings would be quietly wrong.
-  if (typeof Float16Array === 'undefined') return false;
+// An old driver can leave requestAdapter pending, which used to freeze the
+// whole load. Nothing here is allowed to wait forever.
+async function findAdapter() {
+  if (!navigator.gpu) return null;
   try {
-    if (!navigator.gpu) return false;
-    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    return !!adapter && adapter.features.has('shader-f16');
+    const found = await Promise.race([
+      navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }),
+      new Promise((resolve) => { setTimeout(() => resolve(null), ADAPTER_TIMEOUT); }),
+    ]);
+    return found || null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-async function startPipeline(device, dtype, label) {
+const CPU_PLAN = {
+  id: 'q8',
+  device: 'wasm',
+  dtype: 'q8',
+  label: 'Whisper Large Turbo on the CPU',
+  shown: 'CPU',
+};
+
+// One plan per machine, so a card never pays for a download it cannot use.
+// q8 is int8 and has no GPU kernel, which is why a Quadro sat at 0%. fp16
+// needs shader-f16, which Pascal cards lack. q4 weights go through
+// MatMulNBits, which WebGPU runs in fp32, and keeping the decoder at fp32
+// holds the text and the word times at full precision.
+async function pickPlan(prefer) {
+  if (prefer === CPU_PLAN.id) return CPU_PLAN;
+  const adapter = await findAdapter();
+  if (!adapter) return CPU_PLAN;
+  // Every build keeps float32 at the graph edges, so only the shaders care.
+  const canFp16 = adapter.features.has('shader-f16');
+  if (prefer === 'fp16' && canFp16) {
+    return { id: 'fp16', device: 'webgpu', dtype: 'fp16', label: 'Whisper Large Turbo on the GPU', shown: 'GPU' };
+  }
+  if (prefer === 'q4') {
+    return {
+      id: 'q4',
+      device: 'webgpu',
+      dtype: { encoder_model: 'q4', decoder_model_merged: 'fp32' },
+      label: 'Whisper Large Turbo on the GPU',
+      shown: 'GPU',
+    };
+  }
+  if (canFp16) {
+    return { id: 'fp16', device: 'webgpu', dtype: 'fp16', label: 'Whisper Large Turbo on the GPU', shown: 'GPU' };
+  }
+  return {
+    id: 'q4',
+    device: 'webgpu',
+    dtype: { encoder_model: 'q4', decoder_model_merged: 'fp32' },
+    label: 'Whisper Large Turbo on the GPU',
+    shown: 'GPU',
+  };
+}
+
+async function startPipeline(plan) {
   downloads.clear();
   self.postMessage({
     type: 'progress',
     progress: 0,
-    file: label,
+    file: plan.label,
     status: 'initiate',
   });
-  return pipeline('automatic-speech-recognition', MODEL, {
-    device,
-    dtype,
+  const model = await pipeline('automatic-speech-recognition', MODEL, {
+    device: plan.device,
+    dtype: plan.dtype,
     progress_callback: report,
   });
-}
-
-function ready(label) {
   self.postMessage({
     type: 'progress',
     progress: 100,
-    file: label,
+    file: `Starting ${plan.label}`,
     phase: 'start',
     status: 'ready',
   });
+  return model;
 }
 
-async function loadModel() {
+async function loadModel(prefer) {
   if (transcriber) return transcriber.device;
-  if (await canRunFp16()) {
-    try {
-      const model = await startPipeline('webgpu', 'fp16', 'Whisper Large Turbo on GPU');
-      transcriber = { model, device: 'GPU', gpu: 'fp16' };
-      ready('Starting Whisper Large Turbo on GPU');
-      return transcriber.device;
-    } catch {
-      downloads.clear();
-    }
+  const plan = await pickPlan(prefer);
+  try {
+    transcriber = { model: await startPipeline(plan), device: plan.shown, gpu: plan.id };
+  } catch (error) {
+    if (plan.id === CPU_PLAN.id) throw error;
+    downloads.clear();
+    self.postMessage({ type: 'progress', progress: 0, file: CPU_PLAN.label, status: 'initiate' });
+    transcriber = { model: await startPipeline(CPU_PLAN), device: CPU_PLAN.shown, gpu: CPU_PLAN.id };
   }
-  const model = await startPipeline('wasm', 'q8', 'Whisper Large Turbo q8');
-  transcriber = { model, device: 'q8', gpu: 'q8' };
-  ready('Starting Whisper Large Turbo');
   return transcriber.device;
 }
 
@@ -185,13 +229,13 @@ self.onmessage = async (event) => {
   const message = event.data;
   try {
     if (message.type === 'load') {
-      const device = await loadModel();
+      const device = await loadModel(message.prefer);
       self.postMessage({ type: 'ready', device, gpu: transcriber.gpu });
       return;
     }
 
     if (message.type === 'transcribe') {
-      if (!transcriber) await loadModel();
+      if (!transcriber) await loadModel(message.prefer);
       let progress = 0.05;
       self.postMessage({ type: 'listen', progress, label: 'Listening to the voice…' });
       const pulse = setInterval(() => {
@@ -225,7 +269,7 @@ self.onmessage = async (event) => {
         try {
           output = await transcriber.model(message.samples, { ...options, return_timestamps: 'word' });
           words = cleanWords(output?.chunks);
-        } catch (error) {
+        } catch {
           self.postMessage({ type: 'listen', progress, label: 'Lining the words up again…' });
           output = await transcriber.model(message.samples, { ...options, return_timestamps: true });
           words = spreadSegments(output?.chunks);
