@@ -1,7 +1,7 @@
 export const WIDTH = 1920;
 export const HEIGHT = 1080;
 export const FPS = 60;
-export const DEFAULT_MOTION = 0.75;
+export const DEFAULT_MOTION = 0.65;
 export const WHISPER_MODEL = 'onnx-community/whisper-large-v3-turbo_timestamped';
 export const DEFAULT_QUALITY = 'high';
 

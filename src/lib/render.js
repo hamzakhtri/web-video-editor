@@ -11,12 +11,13 @@ function coverSize(source, width, height) {
   return { w: source.width * scale, h: source.height * scale };
 }
 
-function motion(effect, t, speed = 0.75) {
+function motion(effect, t, speed = 0.65) {
   const p = smooth(t);
   const amount = Math.min(1.6, Math.max(0.25, speed));
-  const zoom = 0.17 * amount;
-  const drift = Math.min(1, 0.92 * amount);
-  const pan = 0.16 * amount;
+  // A little calmer than before so the eye can rest, and thin lines crawl less.
+  const zoom = 0.13 * amount;
+  const drift = Math.min(1, 0.72 * amount);
+  const pan = 0.12 * amount;
   switch (effect) {
     case 'zoom-out':
       return { scale: 1 + zoom * (1 - p), ax: 0.5, ay: 0.5 };
@@ -36,7 +37,7 @@ function motion(effect, t, speed = 0.75) {
   }
 }
 
-const MAX_ZOOM = 1.32;
+const MAX_ZOOM = 1.28;
 
 export async function prepareExportSources(imageMap, width, height) {
   const prepared = new Map();
@@ -54,20 +55,48 @@ export async function prepareExportSources(imageMap, width, height) {
   };
 }
 
-async function prepareStill(source, width, height) {
+async function softenBitmap(bitmap) {
+  try {
+    const canvas = typeof OffscreenCanvas !== 'undefined'
+      ? new OffscreenCanvas(bitmap.width, bitmap.height)
+      : Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height });
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return bitmap;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    // Half-pixel blur stops thin strokes from shimmering when the camera drifts.
+    ctx.filter = 'blur(0.45px)';
+    ctx.drawImage(bitmap, 0, 0);
+    ctx.filter = 'none';
+    if (typeof canvas.transferToImageBitmap === 'function') return canvas.transferToImageBitmap();
+    return await createImageBitmap(canvas);
+  } catch {
+    return bitmap;
+  }
+}
+
+export async function prepareStill(source, width, height) {
   if (!source?.width || !source?.height) return source;
   const cover = Math.max(width / source.width, height / source.height);
   const resizeWidth = Math.max(2, Math.round(source.width * cover * MAX_ZOOM));
   const resizeHeight = Math.max(2, Math.round(source.height * cover * MAX_ZOOM));
-  if (Math.abs(resizeWidth - source.width) < 4 && Math.abs(resizeHeight - source.height) < 4) return source;
+  // Already display-sized stills are left alone so a second pass does not
+  // blur the picture twice on export.
+  if (Math.abs(resizeWidth - source.width) < 4 && Math.abs(resizeHeight - source.height) < 4) {
+    return source;
+  }
+  let sized = source;
   try {
-    return await createImageBitmap(source, { resizeWidth, resizeHeight, resizeQuality: 'high' });
+    sized = await createImageBitmap(source, { resizeWidth, resizeHeight, resizeQuality: 'high' });
   } catch {
     return source;
   }
+  const soft = await softenBitmap(sized);
+  if (soft !== sized) sized.close?.();
+  return soft;
 }
 
-export function drawEffect(ctx, source, effect, progress, width, height, speed = 0.75) {
+export function drawEffect(ctx, source, effect, progress, width, height, speed = 0.65) {
   if (!source || !source.width || !source.height) return false;
   const base = coverSize(source, width, height);
   const { scale, ax, ay } = motion(effect, progress, speed);
@@ -75,6 +104,8 @@ export function drawEffect(ctx, source, effect, progress, width, height, speed =
   const dh = base.h * scale;
   const dx = -(dw - width) * ax;
   const dy = -(dh - height) * ay;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, dx, dy, dw, dh);
   return true;
 }

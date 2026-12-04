@@ -180,7 +180,7 @@ async function encodePass({
           captionStyle,
           width: WIDTH,
           height: HEIGHT,
-          smoothing: 'medium',
+          smoothing: 'high',
         });
         if (previewCtx && (index % 6 === 0 || index === frames - 1)) {
           previewCtx.drawImage(canvas, 0, 0, previewCanvas.width, previewCanvas.height);
