@@ -2,7 +2,13 @@ import { DEFAULT_MOTION, EFFECTS } from './constants.js';
 
 export function imageKey(name) {
   const base = String(name ?? '').trim().replace(/^.*[\\/]/, '');
-  return base.replace(/\.[^.]+$/, '').trim();
+  const stem = base.replace(/\.[^.]+$/, '').trim();
+  if (!stem) return '';
+  // Generated names look like 1_kajflkaj_)2k.jpg or 120_ kajfdl.png.
+  // The slide JSON only needs the number before the first underscore.
+  const cut = stem.indexOf('_');
+  if (cut <= 0) return stem;
+  return stem.slice(0, cut).trim() || stem;
 }
 
 export function visualDuration(slides) {

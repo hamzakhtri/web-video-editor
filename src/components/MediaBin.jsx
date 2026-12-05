@@ -80,8 +80,8 @@ export default function MediaBin({
             event.target.value = '';
           }}
         />
-        <strong>{images.length ? `${images.length} loaded` : 'Name them 1.jpg, 2.jpg'}</strong>
-        <small>JPEG, PNG, or WebP</small>
+        <strong>{images.length ? `${images.length} loaded` : 'Drop pictures'}</strong>
+        <small>1.jpg or 1_anything.jpg · JPEG, PNG, or WebP</small>
       </label>
 
       {images.length > 0 && (

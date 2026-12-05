@@ -420,7 +420,7 @@ export default function App() {
     }
 
     if (!jsonFile && !audioFile && !pictureFiles.length) {
-      problems.push('Use a voiceover, pictures named 1.jpg, or a timeline JSON file.');
+      problems.push('Use a voiceover, pictures like 1.jpg or 1_anything.jpg, or a timeline JSON file.');
     }
     if (problems.length) setNotice(problems.join(' '));
   }, []);

@@ -4,7 +4,7 @@ import { imageKey } from './timeline.js';
 
 export async function loadImageFile(file) {
   const key = imageKey(file.name);
-  if (!key) throw new Error(`${file.name} needs a name like 1.jpg.`);
+  if (!key) throw new Error(`${file.name} needs a name like 1.jpg or 1_anything.jpg.`);
   const original = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const thumbWidth = 280;
   const thumbHeight = Math.max(1, Math.round(original.height * (thumbWidth / original.width)));
