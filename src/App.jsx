@@ -621,6 +621,7 @@ export default function App() {
       await ensureFonts();
       const task = startExport({
         slides,
+        images: imagesRef.current,
         imageMap: dataRef.current.imageMap,
         cues: burned,
         audioBuffer: audioRef.current.buffer,

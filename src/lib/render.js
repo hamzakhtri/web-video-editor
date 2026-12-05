@@ -39,14 +39,33 @@ function motion(effect, t, speed = 0.65) {
 
 const MAX_ZOOM = 1.28;
 
-export async function prepareExportSources(imageMap, width, height) {
+export async function prepareExportSources(imagesOrMap, width, height) {
   const prepared = new Map();
   const close = [];
-  for (const [key, source] of imageMap || []) {
+  const list = Array.isArray(imagesOrMap)
+    ? imagesOrMap
+    : [...(imagesOrMap || [])].map(([key, source]) => ({ key, source }));
+
+  for (const image of list) {
+    let source = image.source;
+    let owned = false;
+    // Prefer the original file so export is not stuck on a soft preview bitmap.
+    if (image.file) {
+      try {
+        source = await createImageBitmap(image.file, { imageOrientation: 'from-image' });
+        owned = true;
+      } catch {
+        source = image.source;
+        owned = false;
+      }
+    }
+    if (!source?.width) continue;
     const bitmap = await prepareStill(source, width, height);
-    prepared.set(key, bitmap);
+    prepared.set(image.key, bitmap);
     if (bitmap && bitmap !== source) close.push(bitmap);
+    if (owned && source && source !== bitmap) close.push(source);
   }
+
   return {
     imageMap: prepared,
     release() {
@@ -55,45 +74,19 @@ export async function prepareExportSources(imageMap, width, height) {
   };
 }
 
-async function softenBitmap(bitmap) {
-  try {
-    const canvas = typeof OffscreenCanvas !== 'undefined'
-      ? new OffscreenCanvas(bitmap.width, bitmap.height)
-      : Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height });
-    const ctx = canvas.getContext('2d', { alpha: false });
-    if (!ctx) return bitmap;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    // Half-pixel blur stops thin strokes from shimmering when the camera drifts.
-    ctx.filter = 'blur(0.45px)';
-    ctx.drawImage(bitmap, 0, 0);
-    ctx.filter = 'none';
-    if (typeof canvas.transferToImageBitmap === 'function') return canvas.transferToImageBitmap();
-    return await createImageBitmap(canvas);
-  } catch {
-    return bitmap;
-  }
-}
-
 export async function prepareStill(source, width, height) {
   if (!source?.width || !source?.height) return source;
   const cover = Math.max(width / source.width, height / source.height);
   const resizeWidth = Math.max(2, Math.round(source.width * cover * MAX_ZOOM));
   const resizeHeight = Math.max(2, Math.round(source.height * cover * MAX_ZOOM));
-  // Already display-sized stills are left alone so a second pass does not
-  // blur the picture twice on export.
   if (Math.abs(resizeWidth - source.width) < 4 && Math.abs(resizeHeight - source.height) < 4) {
     return source;
   }
-  let sized = source;
   try {
-    sized = await createImageBitmap(source, { resizeWidth, resizeHeight, resizeQuality: 'high' });
+    return await createImageBitmap(source, { resizeWidth, resizeHeight, resizeQuality: 'high' });
   } catch {
     return source;
   }
-  const soft = await softenBitmap(sized);
-  if (soft !== sized) sized.close?.();
-  return soft;
 }
 
 export function drawEffect(ctx, source, effect, progress, width, height, speed = 0.65) {

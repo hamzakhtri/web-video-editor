@@ -41,6 +41,7 @@ function makeCanvas(width, height) {
 
 async function encodePass({
   slides,
+  images,
   imageMap,
   cues,
   audioBuffer,
@@ -123,7 +124,7 @@ async function encodePass({
     hardwareAcceleration: videoOptions.hardwareAcceleration,
     latencyMode: videoOptions.latencyMode,
     contentHint: 'detail',
-    keyFrameInterval: 10,
+    keyFrameInterval: 3,
     alpha: 'discard',
   });
   output.addVideoTrack(videoSource, { frameRate: FPS });
@@ -159,7 +160,7 @@ async function encodePass({
     }
 
     onProgress?.(0, 'Preparing the pictures');
-    const prepared = await prepareExportSources(imageMap, WIDTH, HEIGHT);
+    const prepared = await prepareExportSources(images?.length ? images : imageMap, WIDTH, HEIGHT);
     markStarted?.();
     const previewCtx = previewCanvas?.getContext('2d');
     let previousImage = '';
