@@ -10,7 +10,7 @@ const MODEL = WHISPER_MODEL;
 const ALIGNMENT_HEADS = [[2, 4], [2, 11], [3, 3], [3, 6], [3, 11], [3, 14]];
 
 const SAMPLE_RATE = 16000;
-const ADAPTER_TIMEOUT = 5000;
+const ADAPTER_TIMEOUT = 5000 ;
 
 env.allowLocalModels = false;
 env.useBrowserCache = true;
